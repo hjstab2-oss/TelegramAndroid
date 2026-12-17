@@ -42,7 +42,12 @@ object ForkSettings {
     private val TEST_BUILD: Boolean
         get() = ApplicationLoader.applicationContext?.packageName?.contains(".test") == true
 
+    const val HIDE_NEWS_TAB = "hideNewsTab"
+
     private fun prefs() = MessagesController.getGlobalMainSettings()
+
+    @JvmStatic
+    fun isNewsTabHidden() = prefs().getBoolean(HIDE_NEWS_TAB, false)
 
     private fun parseBool(raw: String): Boolean? = when (raw.lowercase()) {
         "true", "1", "on" -> true
@@ -145,6 +150,13 @@ object ForkSettings {
         BoolOption("dropScreenshotCaption", ForkSettingsActivity.ID_DROP_SCREENSHOT_CAPTION, true),
 
         BoolOption("hideInAppHints", ForkSettingsActivity.ID_HIDE_IN_APP_HINTS, false),
+        BoolOption("showNewMessageButton", ForkSettingsActivity.ID_SHOW_NEW_MESSAGE_BUTTON, false),
+        BoolOption("hideGreetingStickers", ForkSettingsActivity.ID_HIDE_GREETING_STICKERS, false),
+        BoolOption("hideContactsTab", ForkSettingsActivity.ID_HIDE_CONTACTS_TAB, false),
+        BoolOption(HIDE_NEWS_TAB, ForkSettingsActivity.ID_HIDE_NEWS_TAB, false),
+        BoolOption("gifPlaybackControls", ForkSettingsActivity.ID_GIF_PLAYBACK_CONTROLS, false),
+        BoolOption("bluetoothCallControls", ForkSettingsActivity.ID_BLUETOOTH_CALL_CONTROLS, false),
+        BoolOption(PodcastShelf.KEY, ForkSettingsActivity.ID_RSS_PODCASTS, false),
         BoolOption("hideBottomButton", ForkSettingsActivity.ID_HIDE_BOTTOM_BUTTON, false),
         StringOption(
             "forkCustomTitle", ForkSettingsActivity.ID_CUSTOM_TITLE, "Fork Client",
@@ -166,8 +178,10 @@ object ForkSettings {
         BoolOption("mentionByName", ForkSettingsActivity.ID_MENTION_BY_NAME, false),
         BoolOption("hideSendAs", ForkSettingsActivity.ID_HIDE_SEND_AS, false),
         BoolOption("disableLinkPreviewByDefault", ForkSettingsActivity.ID_DISABLE_LINK_PREVIEW_BY_DEFAULT, false),
+        BoolOption("externalShareSilentByDefault", ForkSettingsActivity.ID_EXTERNAL_SHARE_SILENT_BY_DEFAULT, false),
         BoolOption("addItemToDeleteAllUnpinnedMessages", ForkSettingsActivity.ID_DELETE_ALL_UNPINNED, false),
         BoolOption("disableSlideToNextChannel", ForkSettingsActivity.ID_DISABLE_SLIDE_TO_NEXT_CHANNEL, false),
+        BoolOption("hideChannelMuteButton", ForkSettingsActivity.ID_HIDE_CHANNEL_MUTE_BUTTON, false),
         BoolOption("formatWithSeconds", ForkSettingsActivity.ID_FORMAT_WITH_SECONDS, false),
         BoolOption("hideAiEditor", ForkSettingsActivity.ID_HIDE_AI_EDITOR, false),
 
@@ -177,6 +191,8 @@ object ForkSettings {
         BoolOption("disableLockedAnimatedEmoji", ForkSettingsActivity.ID_DISABLE_LOCKED_ANIMATED_EMOJI, false),
 
         BoolOption("fullRecentStickers", ForkSettingsActivity.ID_FULL_RECENT_STICKERS, true),
+        BoolOption("disableMessageWidgets", ForkSettingsActivity.ID_DISABLE_MESSAGE_WIDGETS, false),
+        BoolOption("confirmGifStickerSend", ForkSettingsActivity.ID_CONFIRM_GIF_STICKER_SEND, false),
         BoolOption("showArchivedStickers", ForkSettingsActivity.ID_SHOW_ARCHIVED_STICKERS, false),
         FloatOption("stickerSize", ForkSettingsActivity.ID_STICKER_SIZE, ChatMessageCell.MAX_STICKER_SIZE),
 
@@ -200,6 +216,8 @@ object ForkSettings {
         BoolOption("disableRecentFilesAttachment", ForkSettingsActivity.ID_DISABLE_RECENT_FILES_ATTACHMENT, false),
 
         BoolOption("disableAutoplayNextVoice", ForkSettingsActivity.ID_DISABLE_AUTOPLAY_NEXT_VOICE, false),
+        BoolOption(SkipOwnVoiceAutoplay.PREF_ENABLED, ForkSettingsActivity.ID_SKIP_OWN_VOICE_AUTOPLAY, false),
+        BoolOption(ImportedVoiceWaveform.KEY, ForkSettingsActivity.ID_IMPORTED_VOICE_WAVEFORM, false),
         BoolOption(VoiceFileSize.PREF_ENABLED, ForkSettingsActivity.ID_VOICE_FILE_SIZE, false),
         IntOption("voiceQualityBitrate", ForkSettingsActivity.ID_VOICE_QUALITY, -1),
         IntOption(
@@ -392,6 +410,8 @@ object ForkSettings {
         when (key) {
             "forceBlockScreenshots" ->
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode, false)
+            HIDE_NEWS_TAB ->
+                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.callTabsVisibleToggled)
             "unmutedOnTop" ->
                 MessagesController.getInstance(account).sortDialogs(null)
             "hideAllChatsTab", "folderTabsStyle" ->
@@ -408,6 +428,8 @@ object ForkSettings {
                 ApplicationLoader.setSatelliteDataSavingEnabled(value == true)
             "quickRepeatButton" ->
                 QuickRepeat.invalidate()
+            "disableMessageWidgets" ->
+                MessageWidgets.onChanged()
         }
     }
 

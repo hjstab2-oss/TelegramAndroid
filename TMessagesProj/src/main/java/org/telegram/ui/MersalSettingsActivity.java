@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MersalConfig;
+import org.telegram.messenger.MersalUpdater;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -32,6 +33,8 @@ public class MersalSettingsActivity extends BaseFragment {
     private static final int ID_FONT_MODE = 3;
     private static final int ID_THEME_MODE = 4;
     private static final int ID_STATUS_INFO = 5;
+    private static final int ID_CHECK_UPDATES = 6;
+    private static final int ID_UPSTREAM_FORKGRAM_ALERT = 7;
 
     private UniversalRecyclerView listView;
 
@@ -59,6 +62,12 @@ public class MersalSettingsActivity extends BaseFragment {
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, null);
         listView.setGlowColor(Theme.getColor(Theme.key_avatar_backgroundActionBarBlue));
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
+
+        MersalUpdater.refreshUpstreamStatusSilently(() -> {
+            if (listView != null && listView.adapter != null) {
+                listView.adapter.update(true);
+            }
+        });
 
         return fragmentView;
     }
@@ -91,6 +100,27 @@ public class MersalSettingsActivity extends BaseFragment {
                 LocaleController.getString(R.string.MersalThemeModeTitle),
                 getThemeModeLabel()
         ));
+
+        items.add(UItem.asShadow(null));
+        items.add(UItem.asHeader("التحديثات والإصدار"));
+        String updateValue = MersalUpdater.hasAvailableUpdate()
+                ? "🔔 تحديث جديد (" + MersalUpdater.getCachedRemoteTag() + ")"
+                : "v" + MersalConfig.MERSAL_BASE_FORKGRAM_VERSION + " (b" + MersalConfig.MERSAL_BUILD_NUMBER + ")";
+        items.add(UItem.asButton(
+                ID_CHECK_UPDATES,
+                "التحقق من تحديثات مرسال الآن",
+                updateValue
+        ));
+
+        if (MersalUpdater.hasNewerUpstreamForkgram()) {
+            String upstreamTag = MersalUpdater.getCachedUpstreamForkgramTag();
+            String alertText = "🔔 يتوفر تحديث جديد لقاعدة Forkgram (الإصدار: " + upstreamTag
+                    + " | نسختك الحالية: " + MersalConfig.MERSAL_BASE_FORKGRAM_VERSION + ")";
+            items.add(UItem.asButton(
+                    ID_UPSTREAM_FORKGRAM_ALERT,
+                    alertText
+            ).setEnabled(false));
+        }
 
         items.add(UItem.asShadow(null));
         items.add(UItem.asHeader(LocaleController.getString(R.string.MersalSectionProtectionStatus)));
@@ -148,6 +178,12 @@ public class MersalSettingsActivity extends BaseFragment {
                             } catch (Exception ignore) {}
                         }, 100);
                     }
+                }
+            });
+        } else if (item.id == ID_CHECK_UPDATES) {
+            MersalUpdater.checkNow(getParentActivity(), () -> {
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
                 }
             });
         } else if (item.id == ID_THEME_MODE) {

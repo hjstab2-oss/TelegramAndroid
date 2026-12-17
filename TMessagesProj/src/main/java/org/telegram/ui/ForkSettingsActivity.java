@@ -43,12 +43,16 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.forkgram.ForkOfflineTranscribe;
 import org.telegram.messenger.forkgram.ForkOfflineTranslate;
 import org.telegram.messenger.forkgram.ForkSettings;
+import org.telegram.messenger.forkgram.ImportedVoiceWaveform;
 import org.telegram.messenger.forkgram.ForkSettingsLock;
 import org.telegram.messenger.forkgram.HiddenAccountHelper;
 import org.telegram.messenger.forkgram.LinkReplacements;
+import org.telegram.messenger.forkgram.UrlTracking;
 import org.telegram.messenger.forkgram.QuickAttachConfig;
+import org.telegram.messenger.forkgram.PodcastShelf;
 import org.telegram.messenger.forkgram.SettingsBackup;
 import org.telegram.messenger.forkgram.WebPublishConfig;
+import org.telegram.messenger.forkgram.SkipOwnVoiceAutoplay;
 import org.telegram.messenger.forkgram.VoiceFileSize;
 import org.telegram.messenger.forkgram.VoiceTimecodesConfig;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -111,8 +115,10 @@ public class ForkSettingsActivity extends BaseFragment {
     public static final int ID_MENTION_BY_NAME = 31;
     public static final int ID_HIDE_SEND_AS = 32;
     public static final int ID_DISABLE_LINK_PREVIEW_BY_DEFAULT = 33;
+    public static final int ID_EXTERNAL_SHARE_SILENT_BY_DEFAULT = 106;
     public static final int ID_DELETE_ALL_UNPINNED = 34;
     public static final int ID_DISABLE_SLIDE_TO_NEXT_CHANNEL = 35;
+    public static final int ID_HIDE_CHANNEL_MUTE_BUTTON = 105;
     public static final int ID_FORMAT_WITH_SECONDS = 36;
     public static final int ID_HIDE_AI_EDITOR = 37;
     public static final int ID_FORMATTING_MENU = 38;
@@ -123,6 +129,16 @@ public class ForkSettingsActivity extends BaseFragment {
     public static final int ID_HIDE_SAVED_MESSAGES_TAGS = 42;
     public static final int ID_DISABLE_LOCKED_ANIMATED_EMOJI = 43;
     public static final int ID_FULL_RECENT_STICKERS = 44;
+    public static final int ID_CONFIRM_GIF_STICKER_SEND = 104;
+    public static final int ID_DISABLE_MESSAGE_WIDGETS = 107;
+    public static final int ID_SHOW_NEW_MESSAGE_BUTTON = 108;
+    public static final int ID_HIDE_GREETING_STICKERS = 109;
+    public static final int ID_HIDE_CONTACTS_TAB = 110;
+    public static final int ID_GIF_PLAYBACK_CONTROLS = 111;
+    public static final int ID_BLUETOOTH_CALL_CONTROLS = 112;
+    public static final int ID_IMPORTED_VOICE_WAVEFORM = 113;
+    public static final int ID_RSS_PODCASTS = 114;
+    public static final int ID_HIDE_NEWS_TAB = 115;
     public static final int ID_SHOW_ARCHIVED_STICKERS = 45;
     public static final int ID_STICKER_SIZE = 46;
 
@@ -142,6 +158,7 @@ public class ForkSettingsActivity extends BaseFragment {
     public static final int ID_CLOUDFLARE_CREDENTIALS = 64;
     public static final int ID_TRANSLATION_PROVIDER = 65;
     public static final int ID_VOICE_FILE_SIZE = 66;
+    public static final int ID_SKIP_OWN_VOICE_AUTOPLAY = 67;
 
     public static final int ID_BOT_SKIP_SHARE = 70;
     public static final int ID_BOT_SKIP_FULLSCREEN = 71;
@@ -338,7 +355,7 @@ public class ForkSettingsActivity extends BaseFragment {
 
     private String getLinkReplacementsText() {
         if (!LinkReplacements.isEnabled()) {
-            return LocaleController.getString(R.string.PasswordOff);
+            return LocaleController.getString(UrlTracking.isPasteShareEnabled() || UrlTracking.isOpenEnabled() ? R.string.NotificationsOn : R.string.PasswordOff);
         }
         return Integer.toString(LinkReplacements.enabledCount());
     }
@@ -560,6 +577,8 @@ public class ForkSettingsActivity extends BaseFragment {
         }
         items.add(UItem.asButtonCheck(ID_FORCE_BLOCK_SCREENSHOTS, LocaleController.getString(R.string.ForceBlockScreenshots), LocaleController.getString(R.string.ForceBlockScreenshotsInfo))
             .setChecked(pref("forceBlockScreenshots", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_DISABLE_MESSAGE_WIDGETS, LocaleController.getString(R.string.DisableMessageWidgets), LocaleController.getString(R.string.DisableMessageWidgetsInfo))
+            .setChecked(pref("disableMessageWidgets", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_SHOW_NOTIFICATION_CONTENT, LocaleController.getString(R.string.ShowNotificationContent), LocaleController.getString(R.string.ShowNotificationContentInfo))
             .setChecked(pref("showNotificationContent", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DROP_SCREENSHOT_CAPTION, LocaleController.getString(R.string.DropScreenshotCaption), LocaleController.getString(R.string.DropScreenshotCaptionInfo))
@@ -573,6 +592,14 @@ public class ForkSettingsActivity extends BaseFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.ForkSectionAppearance)));
         items.add(UItem.asButtonCheck(ID_HIDE_IN_APP_HINTS, LocaleController.getString(R.string.HideInAppHints), LocaleController.getString(R.string.HideInAppHintsInfo))
             .setChecked(pref("hideInAppHints", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_SHOW_NEW_MESSAGE_BUTTON, LocaleController.getString(R.string.ShowNewMessageButton), LocaleController.getString(R.string.ShowNewMessageButtonInfo))
+            .setChecked(pref("showNewMessageButton", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_HIDE_GREETING_STICKERS, LocaleController.getString(R.string.HideGreetingStickers), LocaleController.getString(R.string.HideGreetingStickersInfo))
+            .setChecked(pref("hideGreetingStickers", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_HIDE_CONTACTS_TAB, LocaleController.getString(R.string.HideContactsTab), LocaleController.getString(R.string.HideContactsTabInfo))
+            .setChecked(pref("hideContactsTab", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_HIDE_NEWS_TAB, LocaleController.getString(R.string.HideNewsTab), LocaleController.getString(R.string.HideNewsTabInfo))
+            .setChecked(ForkSettings.isNewsTabHidden()).setMultiline(true));
         if (SharedConfig.isUserOwner()) {
             items.add(UItem.asButtonCheck(ID_HIDE_BOTTOM_BUTTON, LocaleController.getString(R.string.HideBottomButton), LocaleController.getString(R.string.HideBottomButtonInfo))
                 .setChecked(pref("hideBottomButton", false)).setMultiline(true));
@@ -642,16 +669,20 @@ public class ForkSettingsActivity extends BaseFragment {
             .setChecked(pref("hideSendAs", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DISABLE_LINK_PREVIEW_BY_DEFAULT, LocaleController.getString(R.string.DisableLinkPreviewByDefault), LocaleController.getString(R.string.DisableLinkPreviewByDefaultInfo))
             .setChecked(pref("disableLinkPreviewByDefault", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_EXTERNAL_SHARE_SILENT_BY_DEFAULT, LocaleController.getString(R.string.ExternalShareSilentByDefault), LocaleController.getString(R.string.ExternalShareSilentByDefaultInfo))
+            .setChecked(pref("externalShareSilentByDefault", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DELETE_ALL_UNPINNED, LocaleController.getString(R.string.AddDeleteAllUnpinnedMessages), LocaleController.getString(R.string.AddDeleteAllUnpinnedMessagesInfo))
             .setChecked(pref("addItemToDeleteAllUnpinnedMessages", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DISABLE_SLIDE_TO_NEXT_CHANNEL, LocaleController.getString(R.string.DisableSlideToNextChannel), LocaleController.getString(R.string.DisableSlideToNextChannelInfo))
             .setChecked(pref("disableSlideToNextChannel", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_HIDE_CHANNEL_MUTE_BUTTON, LocaleController.getString(R.string.HideChannelMuteButton), LocaleController.getString(R.string.HideChannelMuteButtonInfo))
+            .setChecked(pref("hideChannelMuteButton", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_FORMAT_WITH_SECONDS, LocaleController.getString(R.string.FormatWithSeconds), LocaleController.getString(R.string.FormatWithSecondsInfo))
             .setChecked(pref("formatWithSeconds", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_HIDE_AI_EDITOR, LocaleController.getString(R.string.HideAiEditor), LocaleController.getString(R.string.HideAiEditorInfo))
             .setChecked(pref("hideAiEditor", false)).setMultiline(true));
         items.add(UItem.asSettingsCell(ID_FORMATTING_MENU, LocaleController.getString(R.string.FormattingMenu), null));
-        items.add(UItem.asSettingsCell(ID_LINK_REPLACEMENTS, LocaleController.getString(R.string.ReplaceLinksOnPaste), getLinkReplacementsText()));
+        items.add(UItem.asSettingsCell(ID_LINK_REPLACEMENTS, LocaleController.getString(R.string.LinkCleanup), getLinkReplacementsText()));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.Reactions)));
@@ -668,6 +699,8 @@ public class ForkSettingsActivity extends BaseFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.StickersName)));
         items.add(UItem.asButtonCheck(ID_FULL_RECENT_STICKERS, LocaleController.getString(R.string.FullRecentStickers), LocaleController.getString(R.string.FullRecentStickersInfo))
             .setChecked(pref("fullRecentStickers", true)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_CONFIRM_GIF_STICKER_SEND, LocaleController.getString(R.string.ConfirmGifStickerSend), LocaleController.getString(R.string.ConfirmGifStickerSendInfo))
+            .setChecked(pref("confirmGifStickerSend", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_SHOW_ARCHIVED_STICKERS, LocaleController.getString(R.string.ShowArchivedStickers), LocaleController.getString(R.string.ShowArchivedStickersInfo))
             .setChecked(pref("showArchivedStickers", false)).setMultiline(true));
         items.add(UItem.asShadow(null));
@@ -690,6 +723,8 @@ public class ForkSettingsActivity extends BaseFragment {
             .setChecked(pref("photoHasSticker", true)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DISABLE_MOTION_PHOTO, LocaleController.getString(R.string.DisableMotionPhoto), LocaleController.getString(R.string.DisableMotionPhotoInfo))
             .setChecked(pref("disableMotionPhoto", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_GIF_PLAYBACK_CONTROLS, LocaleController.getString(R.string.GifPlaybackControls), LocaleController.getString(R.string.GifPlaybackControlsInfo))
+            .setChecked(pref("gifPlaybackControls", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_DISABLE_FLIP_PHOTOS, LocaleController.getString(R.string.DisableFlipPhotos), LocaleController.getString(R.string.DisableFlipPhotosInfo))
             .setChecked(pref("disableFlipPhotos", false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_REAR_VIDEO_MESSAGES, LocaleController.getString(R.string.RearVideoMessages), LocaleController.getString(R.string.RearVideoMessagesInfo))
@@ -703,9 +738,15 @@ public class ForkSettingsActivity extends BaseFragment {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.ForkSectionVoice)));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            items.add(UItem.asButtonCheck(ID_BLUETOOTH_CALL_CONTROLS, LocaleController.getString(R.string.BluetoothCallControls), LocaleController.getString(R.string.BluetoothCallControlsInfo))
+                .setChecked(pref("bluetoothCallControls", false)).setMultiline(true));
+        }
         items.add(UItem.asSettingsCell(ID_VOICE_QUALITY, LocaleController.getString(R.string.VoiceMessageQuality), getVoiceQualityText()));
         items.add(UItem.asButtonCheck(ID_DISABLE_AUTOPLAY_NEXT_VOICE, LocaleController.getString(R.string.DisableAutoplayNextVoice), LocaleController.getString(R.string.DisableAutoplayNextVoiceInfo))
             .setChecked(pref("disableAutoplayNextVoice", false)).setMultiline(true));
+        items.add(UItem.asButtonCheck(ID_SKIP_OWN_VOICE_AUTOPLAY, LocaleController.getString(R.string.SkipOwnVoiceAutoplay), LocaleController.getString(R.string.SkipOwnVoiceAutoplayInfo))
+            .setChecked(pref(SkipOwnVoiceAutoplay.PREF_ENABLED, false)).setMultiline(true));
         items.add(UItem.asButtonCheck(ID_VOICE_FILE_SIZE, LocaleController.getString(R.string.VoiceFileSize), LocaleController.getString(R.string.VoiceFileSizeInfo))
             .setChecked(pref(VoiceFileSize.PREF_ENABLED, false)).setMultiline(true));
         items.add(UItem.asSettingsCell(ID_OFFLINE_STT, LocaleController.getString(R.string.OfflineTranscription), getOfflineTranscriberText()));
@@ -761,6 +802,12 @@ public class ForkSettingsActivity extends BaseFragment {
         items.add(UItem.asSettingsCell(ID_WEB_PUBLISH, LocaleController.getString(R.string.WebPublish), getWebPublishText()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.WebPublishInfo)));
 
+        items.add(UItem.asButtonCheck(ID_RSS_PODCASTS, LocaleController.getString(R.string.RssPodcasts), LocaleController.getString(R.string.RssPodcastsInfo))
+            .setChecked(PodcastShelf.isEnabled()).setMultiline(true));
+
+        items.add(UItem.asButtonCheck(ID_IMPORTED_VOICE_WAVEFORM, LocaleController.getString(R.string.ImportedVoiceWaveform), LocaleController.getString(R.string.ImportedVoiceWaveformInfo))
+            .setChecked(ImportedVoiceWaveform.isEnabled()).setMultiline(true));
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.VoiceTimecodesSection)));
         items.add(UItem.asSettingsCell(ID_VOICE_TIMECODES, LocaleController.getString(R.string.VoiceTimecodes), getVoiceTimecodesText()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.VoiceTimecodesInfo)));
@@ -806,6 +853,8 @@ public class ForkSettingsActivity extends BaseFragment {
         } else if (id == ID_FORCE_BLOCK_SCREENSHOTS) {
             toggle("forceBlockScreenshots", item, view);
             ForkSettings.applyEffect(currentAccount, "forceBlockScreenshots", item.checked);
+        } else if (id == ID_DISABLE_MESSAGE_WIDGETS) {
+            ForkSettings.applyEffect(currentAccount, "disableMessageWidgets", toggle("disableMessageWidgets", item, view));
         } else if (id == ID_SHOW_NOTIFICATION_CONTENT) {
             toggle("showNotificationContent", item, view);
         } else if (id == ID_DROP_SCREENSHOT_CAPTION) {
@@ -821,6 +870,20 @@ public class ForkSettingsActivity extends BaseFragment {
 
         } else if (id == ID_HIDE_IN_APP_HINTS) {
             toggle("hideInAppHints", item, view);
+        } else if (id == ID_SHOW_NEW_MESSAGE_BUTTON) {
+            toggle("showNewMessageButton", item, view);
+        } else if (id == ID_HIDE_GREETING_STICKERS) {
+            toggle("hideGreetingStickers", item, view);
+        } else if (id == ID_HIDE_CONTACTS_TAB) {
+            toggle("hideContactsTab", item, view);
+        } else if (id == ID_HIDE_NEWS_TAB) {
+            ForkSettings.applyEffect(currentAccount, ForkSettings.HIDE_NEWS_TAB, toggle(ForkSettings.HIDE_NEWS_TAB, item, view));
+        } else if (id == ID_RSS_PODCASTS) {
+            toggle(PodcastShelf.KEY, item, view);
+        } else if (id == ID_BLUETOOTH_CALL_CONTROLS) {
+            toggle("bluetoothCallControls", item, view);
+        } else if (id == ID_GIF_PLAYBACK_CONTROLS) {
+            toggle("gifPlaybackControls", item, view);
         } else if (id == ID_HIDE_BOTTOM_BUTTON) {
             toggle("hideBottomButton", item, view);
         } else if (id == ID_CUSTOM_TITLE) {
@@ -857,10 +920,14 @@ public class ForkSettingsActivity extends BaseFragment {
             toggle("hideSendAs", item, view);
         } else if (id == ID_DISABLE_LINK_PREVIEW_BY_DEFAULT) {
             toggle("disableLinkPreviewByDefault", item, view);
+        } else if (id == ID_EXTERNAL_SHARE_SILENT_BY_DEFAULT) {
+            toggle("externalShareSilentByDefault", item, view);
         } else if (id == ID_DELETE_ALL_UNPINNED) {
             toggle("addItemToDeleteAllUnpinnedMessages", item, view);
         } else if (id == ID_DISABLE_SLIDE_TO_NEXT_CHANNEL) {
             toggle("disableSlideToNextChannel", item, view);
+        } else if (id == ID_HIDE_CHANNEL_MUTE_BUTTON) {
+            toggle("hideChannelMuteButton", item, view);
         } else if (id == ID_FORMAT_WITH_SECONDS) {
             toggle("formatWithSeconds", item, view);
         } else if (id == ID_HIDE_AI_EDITOR) {
@@ -880,6 +947,8 @@ public class ForkSettingsActivity extends BaseFragment {
             toggle("disableLockedAnimatedEmoji", item, view);
         } else if (id == ID_FULL_RECENT_STICKERS) {
             toggle("fullRecentStickers", item, view);
+        } else if (id == ID_CONFIRM_GIF_STICKER_SEND) {
+            toggle("confirmGifStickerSend", item, view);
         } else if (id == ID_SHOW_ARCHIVED_STICKERS) {
             ForkSettings.applyEffect(currentAccount, "showArchivedStickers", toggle("showArchivedStickers", item, view));
 
@@ -910,6 +979,10 @@ public class ForkSettingsActivity extends BaseFragment {
             showVoiceQualityDialog();
         } else if (id == ID_DISABLE_AUTOPLAY_NEXT_VOICE) {
             toggle("disableAutoplayNextVoice", item, view);
+        } else if (id == ID_IMPORTED_VOICE_WAVEFORM) {
+            toggle(ImportedVoiceWaveform.KEY, item, view);
+        } else if (id == ID_SKIP_OWN_VOICE_AUTOPLAY) {
+            toggle(SkipOwnVoiceAutoplay.PREF_ENABLED, item, view);
         } else if (id == ID_VOICE_FILE_SIZE) {
             toggle(VoiceFileSize.PREF_ENABLED, item, view);
         } else if (id == ID_OFFLINE_STT) {

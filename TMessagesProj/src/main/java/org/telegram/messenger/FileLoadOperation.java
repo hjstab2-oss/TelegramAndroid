@@ -300,11 +300,7 @@ public class FileLoadOperation {
     }
 
     private void updateParams() {
-        if (MersalConfig.isDownloadBoostEnabled() && !forceSmallChunk && !isStory) {
-            downloadChunkSizeBig = 1024 * 512;
-            maxDownloadRequests = 8;
-            maxDownloadRequestsBig = 8;
-        } else if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).getfileExperimentalParams) && !forceSmallChunk) {
+        if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) && !forceSmallChunk) {
             downloadChunkSizeBig = 1024 * 512;
             maxDownloadRequests = 8;
             maxDownloadRequestsBig = 8;
@@ -312,6 +308,11 @@ public class FileLoadOperation {
             downloadChunkSizeBig = 1024 * 128;
             maxDownloadRequests = 4;
             maxDownloadRequestsBig = 4;
+            boolean isBigFile = totalBytesCount >= 2 * 1024 * 1024 && totalBytesCount >= bigFileSizeFrom;
+            if (MersalConfig.isDownloadBoostEnabled() && isBigFile && !forceSmallChunk && !isStory) {
+                downloadChunkSizeBig = 1024 * 256;
+                maxDownloadRequestsBig = 4;
+            }
         }
         if (isStory) {
             // On slow connections the first part of a visible story arrives sooner when parts are small.
@@ -858,7 +859,7 @@ public class FileLoadOperation {
     // Snapshot the policy for this operation, including its connection pool.
     // Streams use it too, like TDLib, which shares one downloader between streaming and downloads.
     private void updateDownloadByteBudget() {
-        useDownloadByteBudget = !MessagesController.getInstance(currentAccount).downloadImprovementKillswitch &&
+        useDownloadByteBudget = !MessagesController.getInstance(currentAccount).config.downloadImprovementKillswitch.get() &&
                 totalBytesCount > 0 && key == null && !encryptFile && !isPreloadVideoOperation && preloadPrefixSize == 0;
         if (useDownloadByteBudget) {
             boolean premium = UserConfig.getInstance(currentAccount).isPremium();

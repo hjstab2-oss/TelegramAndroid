@@ -13,6 +13,9 @@ import java.io.InputStream;
 
 public class MersalConfig {
 
+    public static final int MERSAL_BUILD_NUMBER = BuildConfig.MERSAL_BUILD_NUMBER;
+    public static final String MERSAL_BASE_FORKGRAM_VERSION = BuildConfig.MERSAL_BASE_FORKGRAM_VERSION;
+
     private static final String PREFS_NAME = "mersal_config";
 
     public static final String KEY_ANTI_DELETE = "mersal_anti_delete";
@@ -40,7 +43,7 @@ public class MersalConfig {
     }
 
     public static boolean isDownloadBoostEnabled() {
-        return getPrefs().getBoolean(KEY_DOWNLOAD_BOOST, true);
+        return getPrefs().getBoolean(KEY_DOWNLOAD_BOOST, false);
     }
 
     public static void setDownloadBoostEnabled(boolean enabled) {

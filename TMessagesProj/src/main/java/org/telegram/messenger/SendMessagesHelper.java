@@ -53,8 +53,9 @@ import androidx.core.view.inputmethod.InputContentInfoCompat;
 
 import org.json.JSONObject;
 import org.telegram.messenger.audioinfo.AudioInfo;
-import org.telegram.messenger.forkgram.DeleteAfterSend;
 import org.telegram.messenger.forkgram.MediaSpoiler;
+import org.telegram.messenger.forkgram.ImportedVoiceWaveform;
+import org.telegram.messenger.forkgram.VoiceTimecodes;
 import org.telegram.messenger.support.SparseLongArray;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
@@ -651,9 +652,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public boolean isLivePhoto;
         public boolean discardLivePhoto;
         public boolean canDeleteAfter;
-        public boolean deleteAfterSend;
-        public String deleteSourcePath;
-        public int sourceImageId;
         public boolean forceImage;
         public boolean updateStickersOrder;
         public boolean hasMediaSpoilers;
@@ -1594,7 +1592,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         int topicId = 0;
         for (int c = 0; c < objects.size(); c++) {
             MessageObject object = objects.get(c);
-            DeleteAfterSend.disarm(object.messageOwner.params);
             if (object.scheduled) {
                 scheduled = true;
             }
@@ -2067,6 +2064,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         visibleId, sentMessage.id, sentMessage, dialogId, 0L, 0, false);
                 getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2,
                         visibleId, sentMessage.id, sentMessage, dialogId, 0L, 0, false);
+                VoiceTimecodes.onMessageSent(currentAccount, sentMessage, false);
                 processSentMessage(oldId);
                 removeFromSendingMessages(oldId, false);
             });
@@ -2966,6 +2964,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                                         getMediaDataController().increasePeerRaiting(peer);
                                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, message.id, message, peer, 0L, existFlags, scheduleDate != 0);
                                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, message.id, message, peer, 0L, existFlags, scheduleDate != 0);
+                                                        VoiceTimecodes.onMessageSent(currentAccount, message, scheduleDate != 0);
                                                         processSentMessage(oldId);
                                                         removeFromSendingMessages(oldId, scheduleDate != 0);
                                                     });
@@ -5157,7 +5156,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 newMsg.reply_to.flags |= 16;
                 newMsg.reply_to.reply_to_msg_id = replyToMsg.getId();
-                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0) && replyToTopMsg.getId() != 1) {
+                // bot forums need top_msg_id even for messages sent straight into the topic, or the server drops them into "All"
+                final boolean botForumTopic = replyToTopMsg != null && replyToTopMsg == replyToMsg && replyToTopMsg.isTopicMainMessage && BotForumHelper.isBotForum(currentAccount, peer);
+                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0 || botForumTopic) && replyToTopMsg.getId() != 1) {
                     newMsg.reply_to.reply_to_top_id = replyToTopMsg.getId();
                     newMsg.reply_to.flags |= 2;
                     if (replyToTopMsg.isTopicMainMessage) {
@@ -8044,7 +8045,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
                             newMsgObj.errorAllowedPriceStars = 0;
                             newMsgObj.errorNewPriceStars = 0;
-                            DeleteAfterSend.onMessageSent(originalPath);
                             getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, currentSchedule);
                             getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, currentSchedule);
                             getMessagesStorage().getStorageQueue().postRunnable(() -> {
@@ -8075,6 +8075,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     getMediaDataController().increasePeerRaiting(newMsgObj.dialog_id);
                                     getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, finalCurrentSchedule);
                                     getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, finalCurrentSchedule);
+                                    VoiceTimecodes.onMessageSent(currentAccount, newMsgObj, finalCurrentSchedule);
                                     processSentMessage(oldId);
                                     removeFromSendingMessages(oldId, scheduled);
                                 });
@@ -8283,7 +8284,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 lastFragment.getContext(),
                                 lastFragment.getResourceProvider(),
                                 AmountUtils.Amount.fromNano(media.ton_amount, AmountUtils.Currency.TON),
-                                false,
                                 () -> performSendMessageRequest(req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled)
                             ).show();
                             final ArrayList<MessageObject> arrayList = new ArrayList<>();
@@ -8576,7 +8576,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
                             newMsgObj.errorNewPriceStars = 0;
                             newMsgObj.errorAllowedPriceStars = 0;
-                            DeleteAfterSend.onMessageSent(originalPath);
                             if (scheduled != currentSchedule) {
                                 final boolean finalCurrentSchedule = currentSchedule;
                                 ArrayList<Integer> messageIds = new ArrayList<>();
@@ -8619,6 +8618,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         getMediaDataController().increasePeerRaiting(newMsgObj.dialog_id);
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
+                                        VoiceTimecodes.onMessageSent(currentAccount, newMsgObj, scheduled);
                                         processSentMessage(oldId);
                                         removeFromSendingMessages(oldId, scheduled);
                                     });
@@ -9128,7 +9128,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (MessageObject.isNewGifDocument(sentMedia.document)) {
                     boolean save;
                     if (MessageObject.isDocumentHasAttachedStickers(sentMedia.document)) {
-                        save = getMessagesController().saveGifsWithStickers;
+                        save = getMessagesController().config.saveGifsWithStickers.get();
                     } else {
                         save = true;
                     }
@@ -9565,10 +9565,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 ext = path.substring(idx + 1);
             }
         }
+        final boolean randomVoice = ImportedVoiceWaveform.isEnabled();
+        if (randomVoice && name.toLowerCase(java.util.Locale.ROOT).endsWith(".ogg")) {
+            ext = "ogg";
+        }
         String extL = ext.toLowerCase();
         String permormer = null;
         String title = null;
-        boolean isVoice = false;
+        boolean isVoice = randomVoice && editingMessageObject == null && pollSendParams == null
+                && extL.equals("ogg") && ImportedVoiceWaveform.isOggOpus(f.getAbsolutePath());
         int duration = 0;
         Bitmap cover = null;
         if (extL.equals("mp3") || extL.equals("m4a")) {
@@ -9597,7 +9602,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (art != null) {
                     cover = BitmapFactory.decodeByteArray(art, 0, art.length);
                 }
-                if (editingMessageObject == null && extL.equals("ogg") && MediaController.isOpusFile(f.getAbsolutePath()) == 1) {
+                if (!randomVoice && editingMessageObject == null && extL.equals("ogg") && MediaController.isOpusFile(f.getAbsolutePath()) == 1) {
                     isVoice = true;
                 }
             } catch (Exception e) {
@@ -9627,9 +9632,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             attributeAudio.flags |= 2;
             if (isVoice) {
                 attributeAudio.voice = true;
+                if (randomVoice) {
+                    ImportedVoiceWaveform.apply(attributeAudio);
+                }
             }
         }
-        boolean sendNew = false;
+        final boolean importedVoice = randomVoice && attributeAudio != null && attributeAudio.voice;
+        boolean sendNew = importedVoice;
         if (originalPath != null) {
             if (originalPath.endsWith("attheme")) {
                 sendNew = true;
@@ -9783,6 +9792,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 isSticker = true;
             } else if (document.mime_type != null && (document.mime_type.toLowerCase().startsWith("image/") || document.mime_type.toLowerCase().startsWith("video/mp4")) || MessageObject.canPreviewDocument(document)) {
                 docType[0] = 1;
+            } else if (importedVoice) {
+                docType[0] = 3;
             } else if (attributeAudio != null) {
                 docType[0] = 2;
             } else {
@@ -9790,11 +9801,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         if (!isEncrypted && groupId != null) {
-            if (docType != null && prevType != null && prevType != docType[0] && pollSendParams == null) {
-                finishGroup(accountInstance, groupId[0], scheduleDate);
+            if (importedVoice) {
+                if (groupId[0] != 0) {
+                    finishGroup(accountInstance, groupId[0], scheduleDate);
+                    groupId[0] = 0;
+                }
+            } else if (docType != null && prevType != null && !prevType.equals(docType[0]) && pollSendParams == null) {
+                if (groupId[0] != 0) {
+                    finishGroup(accountInstance, groupId[0], scheduleDate);
+                }
                 groupId[0] = Utilities.random.nextLong();
             }
-            if (!isSticker) {
+            if (!isSticker && !importedVoice) {
                 params.put("groupId", "" + groupId[0]);
                 if (isGroupFinal) {
                     params.put("final", "1");
@@ -10400,6 +10418,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         }
                     }
                 } else if (result.content != null) {
+                    if (!ImageLoader.isHttpUrl(result.content.url)) {
+                        return;
+                    }
                     String ext = ImageLoader.getHttpUrlExtension(result.content.url, null);
                     if (TextUtils.isEmpty(ext)) {
                         ext = FileLoader.getExtensionByMimeType(result.content.mime_type);
@@ -11591,9 +11612,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             final TLRPC.PhotoSize coverFinal = cover;
                             if (originalPath != null) {
                                 params.put("originalPath", originalPath);
-                                if (info.deleteAfterSend && !isEncrypted) {
-                                    DeleteAfterSend.arm(originalPath, info.deleteSourcePath, info.sourceImageId, info.isVideo);
-                                }
                             }
                             if (info.isLivePhoto && !TextUtils.isEmpty(info.coverPath)) {
                                 params.put("imagePath", info.coverPath);
@@ -11812,9 +11830,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 }
                                 if (originalPath != null) {
                                     params.put("originalPath", originalPath);
-                                    if (info.deleteAfterSend && !isEncrypted) {
-                                        DeleteAfterSend.arm(originalPath, info.deleteSourcePath, info.sourceImageId, info.isVideo);
-                                    }
                                 }
                                 if (parentFinal != null) {
                                     params.put("parentObject", parentFinal);

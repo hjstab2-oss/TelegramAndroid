@@ -1,0 +1,119 @@
+name: Upstream Forkgram Sync & Rebuild
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  check_and_sync:
+    name: Check & Merge Latest Forkgram Release
+    runs-on: ubuntu-24.04
+    outputs:
+      synced: ${{ steps.sync.outputs.synced }}
+      latest_tag: ${{ steps.sync.outputs.latest_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Check upstream Forkgram release and attempt merge
+        id: sync
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          CURRENT_VER=""
+          if [ -f .mersal_upstream_version ]; then
+            CURRENT_VER="$(tr -d '\r\n ' < .mersal_upstream_version)"
+          fi
+
+          LATEST_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/forkgram/TelegramAndroid/releases/latest \
+            | python3 -c "import sys, json; print(json.load(sys.stdin).get('tag_name', '').strip())")"
+
+          echo "Current base version: ${CURRENT_VER}"
+          echo "Latest Forkgram tag:  ${LATEST_TAG}"
+          echo "latest_tag=${LATEST_TAG}" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$LATEST_TAG" ] || [ "$LATEST_TAG" = "$CURRENT_VER" ]; then
+            echo "Already up-to-date with Forkgram ${CURRENT_VER}."
+            echo "synced=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch https://github.com/forkgram/TelegramAndroid.git "refs/tags/${LATEST_TAG}"
+
+          set +e
+          git merge --no-edit FETCH_HEAD
+          MERGE_EXIT=$?
+          set -e
+
+          if [ "$MERGE_EXIT" -eq 0 ]; then
+            echo "Clean merge succeeded! Preserving custom Mersal launcher icons..."
+            git checkout HEAD~1 -- \
+              TMessagesProj/src/main/res/mipmap-mdpi/ic_launcher.png \
+              TMessagesProj/src/main/res/mipmap-mdpi/ic_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-mdpi/icon_01_launcher.png \
+              TMessagesProj/src/main/res/mipmap-mdpi/icon_01_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-hdpi/ic_launcher.png \
+              TMessagesProj/src/main/res/mipmap-hdpi/ic_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-hdpi/icon_01_launcher.png \
+              TMessagesProj/src/main/res/mipmap-hdpi/icon_01_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xhdpi/ic_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xhdpi/ic_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xhdpi/icon_01_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xhdpi/icon_01_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xxhdpi/ic_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xxhdpi/ic_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xxhdpi/icon_01_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xxhdpi/icon_01_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xxxhdpi/ic_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-xxxhdpi/icon_01_launcher.png \
+              TMessagesProj/src/main/res/mipmap-xxxhdpi/icon_01_launcher_round.png \
+              TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml \
+              TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml \
+              TMessagesProj/src/main/res/mipmap-anydpi-v26/icon_01_launcher.xml \
+              TMessagesProj/src/main/res/mipmap-anydpi-v26/icon_01_launcher_round.xml \
+              TMessagesProj/src/main/res/mipmap-anydpi-v26/icon_01_launcher_adaptive.xml \
+              TMessagesProj/src/main/res/drawable/ic_mersal_bg.xml \
+              TMessagesProj/src/main/res/drawable-xxxhdpi/ic_mersal_fg.png \
+              TMessagesProj/src/main/res/drawable-xxxhdpi/ic_mersal_monochrome.png \
+              branding/mersal_icon_source.png 2>/dev/null || true
+
+            printf '%s\n' "$LATEST_TAG" > .mersal_upstream_version
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit --amend --no-edit
+            fi
+            git push origin dev
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTS="$(git diff --name-only --diff-filter=U || true)"
+            git merge --abort || true
+
+            ISSUE_TITLE="🔔 تحديث جديد لقاعدة Forkgram (${LATEST_TAG}) — يتطلب دمجاً يدوياً"
+            EXISTING="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "${ISSUE_TITLE} in:title" --json number --jq 'length')"
+            if [ "${EXISTING:-0}" -eq 0 ]; then
+              BODY="$(printf 'توفّر إصدار جديد من قاعدة Forkgram: **%s** (الإصدار الحالي في مرسال: **%s**).\n\nتوقف الدمج التلقائي بسبب تعارض في الملفات التالية:\n\n```\n%s\n```\n\nيرجى دمج التحديث يدوياً على فرع `dev` ثم تحديث `.mersal_upstream_version`.' "$LATEST_TAG" "$CURRENT_VER" "$CONFLICTS")"
+              gh issue create --repo "${GITHUB_REPOSITORY}" --title "$ISSUE_TITLE" --body "$BODY"
+            fi
+            echo "synced=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rebuild_on_sync:
+    name: Auto-Rebuild & Publish Mersal Release
+    needs: check_and_sync
+    if: needs.check_and_sync.outputs.synced == 'true'
+    uses: ./.github/workflows/tandroid.yml
+    secrets: inherit
