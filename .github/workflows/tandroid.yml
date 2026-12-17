@@ -42,7 +42,7 @@ jobs:
 
       - name: Install NDK & native build tools
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
           sudo apt update
           sudo apt -y install ninja-build meson nasm gperf pkg-config unzip
           for crate in TMessagesProj/jni/{rust-bundle,wallet-engine,twidget/rust,twidget/client}; do
