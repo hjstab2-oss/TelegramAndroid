@@ -114,7 +114,7 @@ public class MersalConfig {
                 }
             }
             if (!SharedConfig.chatBlurEnabled()) {
-                SharedConfig.toggleChatBlur();
+                LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR | LiteMode.FLAG_LIQUID_GLASS, true);
             }
             Theme.ThemeInfo info = Theme.applyThemeFile(outFile, themeName, null, false);
             if (info != null) {
